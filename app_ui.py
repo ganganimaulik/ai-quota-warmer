@@ -8,6 +8,7 @@ Codex, Claude Code and Gemini account.
 """
 
 import json
+import os
 import secrets
 import sys
 import threading
@@ -54,6 +55,9 @@ from usage_detector import invalidate_usage_cache
 
 PORT = 5055
 HOST = "127.0.0.1"
+IS_WINDOWS = os.name == "nt"
+OPEN_BROWSER = os.getenv("AI_QUOTA_WARMER_OPEN_BROWSER", "1").strip().lower() not in ("0", "false", "no")
+START_UI_WATCHER = os.getenv("AI_QUOTA_WARMER_UI_WATCHER", "1").strip().lower() not in ("0", "false", "no")
 
 # Any page the browser loads could POST to a wide-open localhost API, so every
 # mutating request must carry this token. It is only ever handed to the page
@@ -140,6 +144,8 @@ def get_dashboard_state(force=False):
         "schedule": schedule_status(),
         "adaptive_auto_warm": ADAPTIVE_AUTO_WARM_ENABLED,
         "watcher_active": WATCHER_ACTIVE,
+        "windows_features": IS_WINDOWS,
+        "external_watcher": not START_UI_WATCHER,
         "triggers_count": len(triggers),
         "recent_triggers": list(reversed(triggers[-8:])),
         "events": list(EVENT_LOG),
@@ -1081,7 +1087,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
           <span>🔥 Warm Up All Now</span>
         </button>
 
-        <div class="switch-wrap">
+        <div class="switch-wrap" id="startupControl">
           <label class="switch">
             <input type="checkbox" id="chkStartup" onchange="toggleStartup()">
             <span class="slider"></span>
@@ -1089,20 +1095,21 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
           <span>Auto-Run on PC Restart</span>
         </div>
 
-        <div class="switch-wrap">
+        <div class="switch-wrap" id="autoWarmControl">
           <label class="switch">
             <input type="checkbox" id="chkAutoWarm" onchange="toggleAutoWarm()">
             <span class="slider"></span>
           </label>
           <span>Adaptive Auto-Warm <span id="watcherState" style="color:var(--text-dim);font-weight:400;"></span></span>
         </div>
+        <span class="muted" id="systemdNotice" hidden>Adaptive watcher managed by systemd</span>
       </div>
 
       <div style="display: flex; gap: 8px;">
         <button class="btn btn-secondary btn-sm" onclick="openAddForm()">
           ➕ Add Account
         </button>
-        <button class="btn btn-secondary btn-sm" onclick="scheduleTask('interval', 5)"
+        <button class="btn btn-secondary btn-sm" id="scheduleTaskButton" onclick="scheduleTask('interval', 5)"
                 title="A Windows task that warms each account a minute after its 5-hour window resets, also while this page is closed">
           ⏱️ Warm After Each Reset (Task Scheduler)
         </button>
@@ -1415,6 +1422,10 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
 
     function updateUI(data) {
       document.getElementById('serverClock').textContent = data.server_time || '--:--:--';
+      document.getElementById('startupControl').hidden = !data.windows_features;
+      document.getElementById('scheduleTaskButton').hidden = !data.windows_features;
+      document.getElementById('autoWarmControl').hidden = !!data.external_watcher;
+      document.getElementById('systemdNotice').hidden = !data.external_watcher;
       document.getElementById('chkStartup').checked = !!data.startup_autorun;
       document.getElementById('chkAutoWarm').checked = !!data.adaptive_auto_warm;
       document.getElementById('watcherState').textContent =
@@ -1878,7 +1889,10 @@ def run_server():
         return
     httpd.daemon_threads = True
 
-    threading.Thread(target=background_adaptive_watcher, daemon=True).start()
+    if START_UI_WATCHER:
+        threading.Thread(target=background_adaptive_watcher, daemon=True).start()
+    else:
+        push_event("Adaptive watcher is managed separately by systemd.", "info")
 
     print("=" * 65)
     print("  AI QUOTA WARMER - WEB DASHBOARD RUNNING")
@@ -1888,7 +1902,8 @@ def run_server():
     print("  Press Ctrl+C to stop.")
     print("=" * 65)
 
-    threading.Timer(0.8, lambda: webbrowser.open(url)).start()
+    if OPEN_BROWSER:
+        threading.Timer(0.8, lambda: webbrowser.open(url)).start()
 
     try:
         httpd.serve_forever()

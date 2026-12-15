@@ -35,6 +35,15 @@ python app_ui.py
 
 *(Or double-click `open_ui.bat` for the web dashboard at http://127.0.0.1:5055.)*
 
+### Google Cloud
+
+A reproducible Compute Engine deployment is included in
+[`deploy/gcloud/`](deploy/gcloud/README.md). It uses an `e2-micro` with internal
+IPv4 for IAP and external IPv6 for internet, a 30 GB standard disk, private IAP
+tunnels, and `systemd`, without an external IPv4 address or paid NAT gateway.
+See the deployment guide for Free Tier limits,
+authentication, and management commands.
+
 ---
 
 ## 👥 Multiple Accounts

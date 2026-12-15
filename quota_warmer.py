@@ -2185,11 +2185,14 @@ def _pythonw_exe() -> str:
 
 
 def is_startup_installed():
-    return STARTUP_VBS_FILE.exists()
+    return _IS_WINDOWS and STARTUP_VBS_FILE.exists()
 
 
 def install_startup_autorun():
     """Installs a silent VBS launcher into the Windows Startup folder."""
+    if not _IS_WINDOWS:
+        print("[-] Startup-folder auto-run is a Windows-only feature; use systemd on Linux.")
+        return False
     try:
         STARTUP_DIR.mkdir(parents=True, exist_ok=True)
         python_exe = _pythonw_exe()
@@ -2221,6 +2224,9 @@ def install_startup_autorun():
 
 def uninstall_startup_autorun():
     """Removes the silent launcher from the Windows Startup folder."""
+    if not _IS_WINDOWS:
+        print("[-] Startup-folder auto-run is a Windows-only feature; use systemd on Linux.")
+        return False
     try:
         if STARTUP_VBS_FILE.exists():
             STARTUP_VBS_FILE.unlink()
